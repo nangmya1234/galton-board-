@@ -1,355 +1,371 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Galton Board - Normal Distribution Simulation</title>
+  <title>Pure Random Galton Board</title>
   <style>
-    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: #0f172a;
-      color: #f1f5f9;
+      background: #000;
       display: flex;
       flex-direction: column;
+      justify-content: center;
       align-items: center;
       min-height: 100vh;
-    }
-    .container {
-      width: 100%;
-      max-width: 540px;
-      background: #1e293b;
-      border-radius: 14px;
-      padding: 16px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-      border: 1px solid #334155;
-    }
-    h1 {
-      margin: 0 0 4px 0;
-      font-size: 1.25rem;
-      text-align: center;
-      color: #38bdf8;
-    }
-    p.subtitle {
-      margin: 0 0 12px 0;
-      font-size: 0.85rem;
-      text-align: center;
-      color: #94a3b8;
+      gap: 10px;
+      padding: 12px 0;
+      font-family: sans-serif;
     }
     canvas {
+      background: #000;
       width: 100%;
+      max-width: 540px;
       height: auto;
-      display: block;
-      background: #0b1120;
-      border-radius: 10px;
-      border: 1px solid #334155;
     }
     .controls {
       display: flex;
+      gap: 10px;
+      align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
       justify-content: center;
-      margin-top: 12px;
     }
-    button {
-      background: #0284c7;
-      color: #fff;
-      border: none;
+    select, button {
+      background: #1f2937;
+      color: #f9fafb;
+      border: 1px solid #4b5563;
       padding: 8px 14px;
       border-radius: 8px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.secondary { background: #475569; }
-    button.danger { background: #dc2626; }
-    .stats {
-      margin-top: 12px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      text-align: center;
-      font-size: 0.82rem;
-    }
-    .stat-box {
-      background: #0f172a;
-      padding: 8px;
-      border-radius: 8px;
-      border: 1px solid #334155;
-    }
-    .stat-label { color: #94a3b8; margin-bottom: 2px; }
-    .stat-val { font-size: 1rem; font-weight: 700; color: #f8fafc; }
-    .legend {
-      margin-top: 10px;
-      font-size: 0.78rem;
-      color: #94a3b8;
-      display: flex;
-      justify-content: center;
-      gap: 16px;
-    }
-    .dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      margin-right: 5px;
-      vertical-align: middle;
+      font-size: 14px;
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>Galton Board Simulation</h1>
-    <p class="subtitle">Pure 50/50 Random Bounces → Normal Distribution Curve</p>
-
-    <canvas id="board" width="500" height="520"></canvas>
-
-    <div class="controls">
-      <button id="toggleBtn">Pause</button>
-      <button id="drop50Btn" class="secondary">+50 Balls</button>
-      <button id="drop200Btn" class="secondary">+200 Balls</button>
-      <button id="resetBtn" class="danger">Reset</button>
-    </div>
-
-    <div class="stats">
-      <div class="stat-box">
-        <div class="stat-label">Total Balls (n)</div>
-        <div class="stat-val" id="statN">0</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-label">Sample Mean (x̄)</div>
-        <div class="stat-val" id="statMean">0.00</div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-label">Sample SD (s)</div>
-        <div class="stat-val" id="statSD">0.00</div>
-      </div>
-    </div>
-
-    <div class="legend">
-      <span><span class="dot" style="background:#38bdf8;"></span>Histogram (Sample)</span>
-      <span><span class="dot" style="background:#f97316;"></span>Theoretical Normal Curve</span>
-    </div>
+  <canvas id="c" width="540" height="960"></canvas>
+  <div class="controls">
+    <select id="ballCountSelect">
+      <option value="120">120 balls</option>
+      <option value="240" selected>240 balls</option>
+      <option value="400">400 balls</option>
+      <option value="600">600 balls</option>
+    </select>
+    <button id="restartBtn" type="button">Restart (New Random Run)</button>
   </div>
 
   <script>
-    const canvas = document.getElementById('board');
+    const canvas = document.getElementById('c');
     const ctx = canvas.getContext('2d');
+    const restartBtn = document.getElementById('restartBtn');
+    const ballCountSelect = document.getElementById('ballCountSelect');
 
-    const W = canvas.width;
-    const H = canvas.height;
-    const rows = 12;
-    const numBins = rows + 1;
-    const pegSpacingX = 32;
-    const pegSpacingY = 24;
-    const startX = W / 2;
-    const startY = 40;
-    const binTopY = startY + rows * pegSpacingY + 18;
-    const binHeight = H - binTopY - 22;
+    const rows = 8; // bins: -4 to +4 (9 bins)
+    const spacingX = 46;
+    const spacingY = 28;
+    const topY = 265;
+    const baseY = 835;
+    const maxStackPx = 240;
 
-    let bins = new Array(numBins).fill(0);
-    let balls = [];
-    let totalDropped = 0;
-    let running = true;
-    let autoDropTimer = 0;
+    const binColors = [
+      '#f97316', '#eab308', '#84cc16', '#22c55e',
+      '#06b6d4',
+      '#3b82f6', '#8b5cf6', '#ec4899', '#f43f5e'
+    ];
 
-    function createBall() {
-      const decisions = [];
-      let bin = 0;
-      for (let i = 0; i < rows; i++) {
-        const d = Math.random() < 0.5 ? 0 : 1;
-        decisions.push(d);
-        bin += d;
-      }
+    let totalBalls = Number(ballCountSelect.value);
+    let counts, balls, phase, timer, spawned, curveProgress, statsSummary;
+
+    function initSimulation() {
+      totalBalls = Number(ballCountSelect.value);
+      counts = new Array(rows + 1).fill(0);
+      balls = [];
+      phase = 'intro'; // intro -> dropping -> curve
+      timer = 0;
+      spawned = 0;
+      curveProgress = 0;
+      statsSummary = null;
+    }
+
+    function getDotStep() {
+      const maxCount = Math.max(1, ...counts);
+      return Math.min(6.2, maxStackPx / maxCount);
+    }
+
+    function spawnBall() {
       balls.push({
-        step: 0,
-        progress: 0,
-        decisions,
-        finalBin: bin,
-        x: startX,
-        y: startY - 22
+        x: canvas.width / 2,
+        y: topY - 24,
+        row: 0,
+        rights: 0,
+        done: false
       });
+      spawned++;
     }
 
-    function updateStats() {
-      const n = bins.reduce((a, b) => a + b, 0);
-      document.getElementById('statN').textContent = n;
-      if (n === 0) {
-        document.getElementById('statMean').textContent = '0.00';
-        document.getElementById('statSD').textContent = '0.00';
-        return;
+    function computeStatsSummary() {
+      const n = counts.reduce((a, b) => a + b, 0);
+      if (n === 0) return { n: 0, mu: 0, sigma: 0 };
+
+      let sumX = 0;
+      for (let i = 0; i <= rows; i++) {
+        const xVal = i - rows / 2;
+        sumX += xVal * counts[i];
       }
-      const center = rows / 2;
-      let sum = 0;
-      for (let i = 0; i < numBins; i++) {
-        sum += bins[i] * (i - center);
+      const mu = sumX / n;
+
+      let sumSq = 0;
+      for (let i = 0; i <= rows; i++) {
+        const xVal = i - rows / 2;
+        sumSq += counts[i] * Math.pow(xVal - mu, 2);
       }
-      const mean = sum / n;
-      let varSum = 0;
-      for (let i = 0; i < numBins; i++) {
-        varSum += bins[i] * Math.pow((i - center) - mean, 2);
-      }
-      const sd = n > 1 ? Math.sqrt(varSum / (n - 1)) : 0;
-      document.getElementById('statMean').textContent = mean.toFixed(2);
-      document.getElementById('statSD').textContent = sd.toFixed(2);
+      const sigma = Math.sqrt(sumSq / n);
+      return { n, mu, sigma };
     }
 
-    function drawPegs() {
-      ctx.fillStyle = '#94a3b8';
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c <= r; c++) {
-          const x = startX + (c - r / 2) * pegSpacingX;
-          const y = startY + r * pegSpacingY;
+    function drawFormulaBox() {
+      ctx.fillStyle = '#eab308';
+      ctx.font = 'bold 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Normal Distribution', canvas.width / 2, 62);
+
+      const boxW = 492, boxH = 108;
+      const boxX = (canvas.width - boxW) / 2, boxY = 84;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px Georgia, serif';
+      ctx.fillText('f(x) = 1/(σ√2π) · e^(-½((x-μ)/σ)²)', canvas.width / 2, boxY + 64);
+    }
+
+    function drawIntroChance() {
+      const cx = canvas.width / 2;
+      const py = topY;
+      ctx.fillStyle = '#2dd4bf';
+      ctx.beginPath();
+      ctx.arc(cx, py - 14, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, py - 8);
+      ctx.lineTo(cx - 56, py + 24);
+      ctx.moveTo(cx + 10, py - 8);
+      ctx.lineTo(cx + 56, py + 24);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '18px sans-serif';
+      ctx.fillText('50%', cx - 76, py + 32);
+      ctx.fillText('50%', cx + 76, py + 32);
+      ctx.fillText('pure random', cx, py - 36);
+    }
+
+    function drawNumberLineAndCounts() {
+      const yAxis = baseY + 14;
+      ctx.strokeStyle = '#e5e7eb';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(42, yAxis);
+      ctx.lineTo(canvas.width - 42, yAxis);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      for (let i = 0; i <= rows; i++) {
+        const label = i - rows / 2;
+        const x = canvas.width / 2 + label * spacingX;
+
+        ctx.strokeStyle = '#e5e7eb';
+        ctx.beginPath();
+        ctx.moveTo(x, yAxis - 6);
+        ctx.lineTo(x, yAxis + 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e5e7eb';
+        ctx.font = '18px sans-serif';
+        ctx.fillText(String(label), x, yAxis + 28);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText(String(counts[i]), x, baseY - maxStackPx - 36);
+      }
+    }
+
+    function drawStackedDots(step) {
+      const radius = Math.max(2.6, Math.min(4.8, step * 0.72));
+      for (let bin = 0; bin <= rows; bin++) {
+        const label = bin - rows / 2;
+        const x = canvas.width / 2 + label * spacingX;
+        const n = counts[bin];
+        ctx.fillStyle = binColors[bin];
+        for (let k = 0; k < n; k++) {
+          const y = baseY - k * step;
           ctx.beginPath();
-          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
 
-    function drawHistogramAndCurve() {
-      const n = bins.reduce((a, b) => a + b, 0);
-      const maxBin = Math.max(...bins, 1);
-      const barWidth = pegSpacingX - 4;
+    // Build smooth spline directly through the top dot of each column
+    function getTopSplinePoints(step) {
+      const pts = [];
+      for (let bin = 0; bin <= rows; bin++) {
+        const label = bin - rows / 2;
+        const x = canvas.width / 2 + label * spacingX;
+        const topYDot = counts[bin] > 0 ? baseY - (counts[bin] - 1) * step : baseY;
+        pts.push({ x, y: topYDot });
+      }
 
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 1;
+      const smooth = [];
+      const samplesPerSeg = 20;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        for (let s = 0; s <= samplesPerSeg; s++) {
+          const t = s / samplesPerSeg;
+          const t2 = t * t;
+          const t3 = t2 * t;
+          const x = 0.5 * (
+            (2 * p1.x) +
+            (-p0.x + p2.x) * t +
+            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3
+          );
+          const y = 0.5 * (
+            (2 * p1.y) +
+            (-p0.y + p2.y) * t +
+            (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+            (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3
+          );
+          smooth.push({ x, y: Math.min(baseY, y) });
+        }
+      }
+      return smooth;
+    }
+
+    function drawTopFittedCurve(step) {
+      if (!statsSummary) statsSummary = computeStatsSummary();
+      const smooth = getTopSplinePoints(step);
+      const limit = Math.max(1, Math.floor(curveProgress * smooth.length));
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.moveTo(startX - (numBins / 2) * pegSpacingX, binTopY + binHeight);
-      ctx.lineTo(startX + (numBins / 2) * pegSpacingX, binTopY + binHeight);
+      for (let i = 0; i < limit; i++) {
+        if (i === 0) ctx.moveTo(smooth[i].x, smooth[i].y);
+        else ctx.lineTo(smooth[i].x, smooth[i].y);
+      }
       ctx.stroke();
 
-      for (let i = 0; i < numBins; i++) {
-        const x = startX + (i - rows / 2) * pegSpacingX;
-        const h = (bins[i] / maxBin) * (binHeight - 10);
-        const y = binTopY + binHeight - h;
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
-        ctx.fillRect(x - barWidth / 2, y, barWidth, h);
-
-        if (bins[i] > 0) {
-          ctx.fillStyle = '#cbd5e1';
-          ctx.font = '10px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(bins[i], x, H - 6);
-        }
-      }
-
-      if (n > 0) {
-        const mu = rows / 2;
-        const sigma = Math.sqrt(rows * 0.25);
-        ctx.strokeStyle = '#f97316';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        for (let px = 0; px <= numBins * pegSpacingX; px += 2) {
-          const val = (px / pegSpacingX) - 0.5;
-          const pdf = (1 / (sigma * Math.sqrt(2 * Math.PI))) *
-                      Math.exp(-0.5 * Math.pow((val - mu) / sigma, 2));
-          const expectedCount = pdf * n;
-          const h = (expectedCount / maxBin) * (binHeight - 10);
-          const x = startX + (val - mu) * pegSpacingX;
-          const y = binTopY + binHeight - h;
-          if (px === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
+      ctx.fillStyle = '#e5e7eb';
+      ctx.font = '15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `Top-matched (n=${statsSummary.n}): μ̂ = ${statsSummary.mu.toFixed(2)}, σ̂ = ${statsSummary.sigma.toFixed(2)}`,
+        canvas.width / 2,
+        baseY + 72
+      );
     }
 
-    function updateBalls() {
-      const speed = 0.28;
-      for (let i = balls.length - 1; i >= 0; i--) {
-        const b = balls[i];
-        b.progress += speed;
-        if (b.progress >= 1) {
-          b.progress = 0;
-          b.step++;
-          if (b.step > rows) {
-            bins[b.finalBin]++;
-            balls.splice(i, 1);
-            updateStats();
-            continue;
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawFormulaBox();
+
+      // Pegs
+      ctx.fillStyle = '#ffffff';
+      for (let r = 0; r < rows; r++) {
+        const count = r + 1;
+        for (let c = 0; c < count; c++) {
+          const x = canvas.width / 2 + (c - (count - 1) / 2) * spacingX;
+          const y = topY + r * spacingY;
+          ctx.beginPath();
+          ctx.arc(x, y, 4.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const step = getDotStep();
+      drawNumberLineAndCounts();
+
+      if (phase === 'intro') {
+        drawIntroChance();
+        timer++;
+        if (timer > 75) {
+          phase = 'dropping';
+          timer = 0;
+        }
+      } else if (phase === 'dropping') {
+        const spawnInterval = totalBalls > 350 ? 1 : 2;
+        if (spawned < totalBalls && timer % spawnInterval === 0) {
+          spawnBall();
+        }
+
+        drawStackedDots(step);
+
+        let allDone = spawned >= totalBalls;
+        for (const b of balls) {
+          if (b.done) continue;
+          allDone = false;
+
+          if (b.row < rows) {
+            const pegY = topY + b.row * spacingY;
+            const pegX = canvas.width / 2 + (b.rights - b.row / 2) * spacingX;
+            b.y += 10.5;
+            b.x += (pegX - b.x) * 0.36;
+            if (b.y >= pegY - 4) {
+              if (Math.random() < 0.5) b.rights++;
+              b.row++;
+            }
+          } else {
+            const bin = b.rights;
+            const binX = canvas.width / 2 + (bin - rows / 2) * spacingX;
+            const stackY = baseY - counts[bin] * step;
+            b.y += 16;
+            b.x += (binX - b.x) * 0.45;
+            if (b.y >= stackY) {
+              b.done = true;
+              counts[bin]++;
+            }
           }
+
+          // Keep original larger falling ball size
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, 6.0, 0, Math.PI * 2);
+          ctx.fill();
         }
-        const curStep = b.step;
-        let rightsBefore = 0;
-        for (let k = 0; k < Math.min(curStep, rows); k++) {
-          rightsBefore += b.decisions[k];
+
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `Dropping... (${counts.reduce((a, b) => a + b, 0)} / ${totalBalls})`,
+          canvas.width / 2,
+          baseY + 72
+        );
+
+        if (allDone) {
+          phase = 'curve';
+          statsSummary = computeStatsSummary();
         }
-        const fromX = startX + (rightsBefore - curStep / 2) * pegSpacingX;
-        const fromY = startY + (curStep - 1) * pegSpacingY;
-        if (curStep < rows) {
-          const nextRight = b.decisions[curStep] === 1 ? 1 : 0;
-          const toX = startX + (rightsBefore + nextRight - (curStep + 1) / 2) * pegSpacingX;
-          const toY = startY + curStep * pegSpacingY;
-          b.x = fromX + (toX - fromX) * b.progress;
-          b.y = fromY + (toY - fromY) * b.progress;
-        } else {
-          const toX = startX + (b.finalBin - rows / 2) * pegSpacingX;
-          const toY = binTopY + 12;
-          b.x = fromX + (toX - fromX) * b.progress;
-          b.y = fromY + (toY - fromY) * b.progress;
-        }
+        timer++;
+      } else {
+        drawStackedDots(step);
+        curveProgress = Math.min(1, curveProgress + 0.025);
+        drawTopFittedCurve(step);
       }
+
+      requestAnimationFrame(draw);
     }
 
-    function drawBalls() {
-      ctx.fillStyle = '#fde047';
-      for (const b of balls) {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    function loop() {
-      ctx.clearRect(0, 0, W, H);
-      if (running) {
-        autoDropTimer++;
-        if (autoDropTimer % 4 === 0 && totalDropped < 1000) {
-          createBall();
-          totalDropped++;
-        }
-        updateBalls();
-      }
-      drawPegs();
-      drawHistogramAndCurve();
-      drawBalls();
-      requestAnimationFrame(loop);
-    }
-
-    function addInstantBalls(count) {
-      for (let k = 0; k < count; k++) {
-        let bin = 0;
-        for (let i = 0; i < rows; i++) {
-          if (Math.random() >= 0.5) bin++;
-        }
-        bins[bin]++;
-        totalDropped++;
-      }
-      updateStats();
-    }
-
-    document.getElementById('toggleBtn').addEventListener('click', (e) => {
-      running = !running;
-      e.target.textContent = running ? 'Pause' : 'Resume';
-    });
-
-    document.getElementById('drop50Btn').addEventListener('click', () => addInstantBalls(50));
-    document.getElementById('drop200Btn').addEventListener('click', () => addInstantBalls(200));
-
-    document.getElementById('resetBtn').addEventListener('click', () => {
-      bins.fill(0);
-      balls = [];
-      totalDropped = 0;
-      updateStats();
-    });
-
-    loop();
+    restartBtn.addEventListener('click', initSimulation);
+    ballCountSelect.addEventListener('change', initSimulation);
+    initSimulation();
+    draw();
   </script>
 </body>
 </html>
-```[cite: 4]
-
-GitHub ထဲမှာ ဒီ `index.html` ကို Commit လုပ်ပြီးရင် **Settings → Pages** ထဲမှာ `main` branch ရွေးလို့ရပါပြီ[cite: 4, 5]။
