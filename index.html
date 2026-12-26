@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galton Board - Normal Distribution Simulation</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #0f172a;
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 540px;
+      background: #1e293b;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      border: 1px solid #334155;
+    }
+    h1 {
+      margin: 0 0 4px 0;
+      font-size: 1.25rem;
+      text-align: center;
+      color: #38bdf8;
+    }
+    p.subtitle {
+      margin: 0 0 12px 0;
+      font-size: 0.85rem;
+      text-align: center;
+      color: #94a3b8;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #0b1120;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 12px;
+    }
+    button {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #475569; }
+    button.danger { background: #dc2626; }
+    .stats {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      text-align: center;
+      font-size: 0.82rem;
+    }
+    .stat-box {
+      background: #0f172a;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+    .stat-label { color: #94a3b8; margin-bottom: 2px; }
+    .stat-val { font-size: 1rem; font-weight: 700; color: #f8fafc; }
+    .legend {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Galton Board Simulation</h1>
+    <p class="subtitle">Pure 50/50 Random Bounces → Normal Distribution Curve</p>
+
+    <canvas id="board" width="500" height="520"></canvas>
+
+    <div class="controls">
+      <button id="toggleBtn">Pause</button>
+      <button id="drop50Btn" class="secondary">+50 Balls</button>
+      <button id="drop200Btn" class="secondary">+200 Balls</button>
+      <button id="resetBtn" class="danger">Reset</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-label">Total Balls (n)</div>
+        <div class="stat-val" id="statN">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Sample Mean (x̄)</div>
+        <div class="stat-val" id="statMean">0.00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Sample SD (s)</div>
+        <div class="stat-val" id="statSD">0.00</div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><span class="dot" style="background:#38bdf8;"></span>Histogram (Sample)</span>
+      <span><span class="dot" style="background:#f97316;"></span>Theoretical Normal Curve</span>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const rows = 12;
+    const numBins = rows + 1;
+    const pegSpacingX = 32;
+    const pegSpacingY = 24;
+    const startX = W / 2;
+    const startY = 40;
+    const binTopY = startY + rows * pegSpacingY + 18;
+    const binHeight = H - binTopY - 22;
+
+    let bins = new Array(numBins).fill(0);
+    let balls = [];
+    let totalDropped = 0;
+    let running = true;
+    let autoDropTimer = 0;
+
+    function createBall() {
+      const decisions = [];
+      let bin = 0;
+      for (let i = 0; i < rows; i++) {
+        const d = Math.random() < 0.5 ? 0 : 1;
+        decisions.push(d);
+        bin += d;
+      }
+      balls.push({
+        step: 0,
+        progress: 0,
+        decisions,
+        finalBin: bin,
+        x: startX,
+        y: startY - 22
+      });
+    }
+
+    function updateStats() {
+      const n = bins.reduce((a, b) => a + b, 0);
+      document.getElementById('statN').textContent = n;
+      if (n === 0) {
+        document.getElementById('statMean').textContent = '0.00';
+        document.getElementById('statSD').textContent = '0.00';
+        return;
+      }
+      const center = rows / 2;
+      let sum = 0;
+      for (let i = 0; i < numBins; i++) {
+        sum += bins[i] * (i - center);
+      }
+      const mean = sum / n;
+      let varSum = 0;
+      for (let i = 0; i < numBins; i++) {
+        varSum += bins[i] * Math.pow((i - center) - mean, 2);
+      }
+      const sd = n > 1 ? Math.sqrt(varSum / (n - 1)) : 0;
+      document.getElementById('statMean').textContent = mean.toFixed(2);
+      document.getElementById('statSD').textContent = sd.toFixed(2);
+    }
+
+    function drawPegs() {
+      ctx.fillStyle = '#94a3b8';
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c <= r; c++) {
+          const x = startX + (c - r / 2) * pegSpacingX;
+          const y = startY + r * pegSpacingY;
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawHistogramAndCurve() {
+      const n = bins.reduce((a, b) => a + b, 0);
+      const maxBin = Math.max(...bins, 1);
+      const barWidth = pegSpacingX - 4;
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(startX - (numBins / 2) * pegSpacingX, binTopY + binHeight);
+      ctx.lineTo(startX + (numBins / 2) * pegSpacingX, binTopY + binHeight);
+      ctx.stroke();
+
+      for (let i = 0; i < numBins; i++) {
+        const x = startX + (i - rows / 2) * pegSpacingX;
+        const h = (bins[i] / maxBin) * (binHeight - 10);
+        const y = binTopY + binHeight - h;
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+        ctx.fillRect(x - barWidth / 2, y, barWidth, h);
+
+        if (bins[i] > 0) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(bins[i], x, H - 6);
+        }
+      }
+
+      if (n > 0) {
+        const mu = rows / 2;
+        const sigma = Math.sqrt(rows * 0.25);
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let px = 0; px <= numBins * pegSpacingX; px += 2) {
+          const val = (px / pegSpacingX) - 0.5;
+          const pdf = (1 / (sigma * Math.sqrt(2 * Math.PI))) *
+                      Math.exp(-0.5 * Math.pow((val - mu) / sigma, 2));
+          const expectedCount = pdf * n;
+          const h = (expectedCount / maxBin) * (binHeight - 10);
+          const x = startX + (val - mu) * pegSpacingX;
+          const y = binTopY + binHeight - h;
+          if (px === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    function updateBalls() {
+      const speed = 0.28;
+      for (let i = balls.length - 1; i >= 0; i--) {
+        const b = balls[i];
+        b.progress += speed;
+        if (b.progress >= 1) {
+          b.progress = 0;
+          b.step++;
+          if (b.step > rows) {
+            bins[b.finalBin]++;
+            balls.splice(i, 1);
+            updateStats();
+            continue;
+          }
+        }
+        const curStep = b.step;
+        let rightsBefore = 0;
+        for (let k = 0; k < Math.min(curStep, rows); k++) {
+          rightsBefore += b.decisions[k];
+        }
+        const fromX = startX + (rightsBefore - curStep / 2) * pegSpacingX;
+        const fromY = startY + (curStep - 1) * pegSpacingY;
+        if (curStep < rows) {
+          const nextRight = b.decisions[curStep] === 1 ? 1 : 0;
+          const toX = startX + (rightsBefore + nextRight - (curStep + 1) / 2) * pegSpacingX;
+          const toY = startY + curStep * pegSpacingY;
+          b.x = fromX + (toX - fromX) * b.progress;
+          b.y = fromY + (toY - fromY) * b.progress;
+        } else {
+          const toX = startX + (b.finalBin - rows / 2) * pegSpacingX;
+          const toY = binTopY + 12;
+          b.x = fromX + (toX - fromX) * b.progress;
+          b.y = fromY + (toY - fromY) * b.progress;
+        }
+      }
+    }
+
+    function drawBalls() {
+      ctx.fillStyle = '#fde047';
+      for (const b of balls) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function loop() {
+      ctx.clearRect(0, 0, W, H);
+      if (running) {
+        autoDropTimer++;
+        if (autoDropTimer % 4 === 0 && totalDropped < 1000) {
+          createBall();
+          totalDropped++;
+        }
+        updateBalls();
+      }
+      drawPegs();
+      drawHistogramAndCurve();
+      drawBalls();
+      requestAnimationFrame(loop);
+    }
+
+    function addInstantBalls(count) {
+      for (let k = 0; k < count; k++) {
+        let bin = 0;
+        for (let i = 0; i < rows; i++) {
+          if (Math.random() >= 0.5) bin++;
+        }
+        bins[bin]++;
+        totalDropped++;
+      }
+      updateStats();
+    }
+
+    document.getElementById('toggleBtn').addEventListener('click', (e) => {
+      running = !running;
+      e.target.textContent = running ? 'Pause' : 'Resume';
+    });
+
+    document.getElementById('drop50Btn').addEventListener('click', () => addInstantBalls(50));
+    document.getElementById('drop200Btn').addEventListener('click', () => addInstantBalls(200));
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      bins.fill(0);
+      balls = [];
+      totalDropped = 0;
+      updateStats();
+    });
+
+    loop();
+  </script>
+</body>
+</html>
+```[cite: 4]
+
+GitHub ထဲမှာ ဒီ `index.html` ကို Commit လုပ်ပြီးရင် **Settings → Pages** ထဲမှာ `main` branch ရွေးလို့ရပါပြီ[cite: 4, 5]။
